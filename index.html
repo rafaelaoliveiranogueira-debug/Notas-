@@ -109,31 +109,29 @@
     // =========================================================================
     // ESTADO DA APLICAÇÃO E PERSISTÊNCIA
     // =========================================================================
-    const STORAGE_KEY = 'em_francisca_alves_notas_v2';
+    const STORAGE_KEY = 'em_francisca_alves_notas_v3';
 
     let state = {
       activeTab: 'turmas',
       classes: [], // { id, name }
       students: [], // { id, name, classId }
-      // Avaliações são armazenadas POR TURMA (classId) e POR TRIMESTRE (term)
+      // Cada trimestre (t1, t2, t3) tem sua própria lista isolada de avaliações por turma (classId).
+      // A contagem de pontos de cada trimestre sempre começa em 0 e vai até o teto daquele trimestre.
       assessments: {
-        t1: [], // { id, classId, name, maxPoints }
-        t2: [],
-        t3: []
+        t1: [], // { id, classId, name, maxPoints } -> Máx 30 por turma
+        t2: [], // { id, classId, name, maxPoints } -> Máx 30 por turma (zera e começa de novo)
+        t3: []  // { id, classId, name, maxPoints } -> Máx 40 por turma (zera e começa de novo)
       },
-      // grades[term][studentId][assessmentId] = number
       grades: {
         t1: {},
         t2: {},
         t3: {}
       },
-      // recovery[term][studentId] = number
       recovery: {
         t1: {},
         t2: {},
         t3: {}
       },
-      // orGrades[studentId] = number
       orGrades: {},
       ui: {
         selectedClassTabTurmas: '',
@@ -147,7 +145,7 @@
       }
     };
 
-    // Limites individuais POR TURMA em cada trimestre
+    // Configuração isolada por trimestre e por turma (sempre reiniciando do zero em cada aba)
     const TERM_CONFIG = {
       t1: { label: '1° trimestre', maxPerClass: 30, passing: 18 },
       t2: { label: '2° trimestre', maxPerClass: 30, passing: 18 },
@@ -156,15 +154,27 @@
 
     function loadState() {
       try {
-        const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('em_francisca_alves_notas_v1');
+        const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('em_francisca_alves_notas_v2');
         if (saved) {
           const parsed = JSON.parse(saved);
           state = {
             ...state,
             ...parsed,
-            assessments: { t1: [], t2: [], t3: [], ...(parsed.assessments || {}) },
-            grades: { t1: {}, t2: {}, t3: {}, ...(parsed.grades || {}) },
-            recovery: { t1: {}, t2: {}, t3: {}, ...(parsed.recovery || {}) },
+            assessments: {
+              t1: Array.isArray(parsed.assessments?.t1) ? parsed.assessments.t1 : [],
+              t2: Array.isArray(parsed.assessments?.t2) ? parsed.assessments.t2 : [],
+              t3: Array.isArray(parsed.assessments?.t3) ? parsed.assessments.t3 : []
+            },
+            grades: {
+              t1: parsed.grades?.t1 || {},
+              t2: parsed.grades?.t2 || {},
+              t3: parsed.grades?.t3 || {}
+            },
+            recovery: {
+              t1: parsed.recovery?.t1 || {},
+              t2: parsed.recovery?.t2 || {},
+              t3: parsed.recovery?.t3 || {}
+            },
             orGrades: parsed.orGrades || {},
             ui: { ...state.ui, ...(parsed.ui || {}) }
           };
@@ -235,15 +245,20 @@
     }
 
     // =========================================================================
-    // CÁLCULOS DE NOTAS (SEMPRE POR TURMA INDIVIDUAL)
+    // CÁLCULOS ISOLADOS POR TRIMESTRE E POR TURMA (COMEÇANDO DO ZERO EM CADA ABA)
     // =========================================================================
+
+    // Retorna SOMENTE as avaliações daquela turma naquele trimestre específico
     function getClassAssessments(term, classId) {
-      return (state.assessments[term] || []).filter(a => a.classId === classId);
+      if (!term || !state.assessments[term]) return [];
+      return state.assessments[term].filter(a => a.classId === classId);
     }
 
-    // Soma de pontos das avaliações de UMA turma específica no trimestre
+    // Calcula os pontos distribuídos EXCLUSIVAMENTE naquele trimestre para aquela turma.
+    // Não soma nada de trimestres anteriores nem de outras turmas.
     function getClassTotalPoints(term, classId) {
       const list = getClassAssessments(term, classId);
+      if (list.length === 0) return 0;
       const sum = list.reduce((acc, item) => acc + Number(item.maxPoints || 0), 0);
       return Math.round(sum * 100) / 100;
     }
@@ -506,7 +521,7 @@
     }
 
     // =========================================================================
-    // ABAS 2, 3 E 4: TRIMESTRES (1°, 2° E 3°) — LIMITE POR TURMA
+    // ABAS 2, 3 E 4: TRIMESTRES (1°, 2° E 3°)
     // =========================================================================
     function renderTermTab(term) {
       const cfg = TERM_CONFIG[term];
@@ -530,6 +545,8 @@
       const selectedClassId = state.ui[uiKeyClass] || classes[0].id;
       const selectedClass = classes.find(c => c.id === selectedClassId) || classes[0];
       const classAssessments = getClassAssessments(term, selectedClass.id);
+
+      // Pontos lançados APENAS neste trimestre para esta turma (começa em 0 em cada trimestre)
       const currentTotalPoints = getClassTotalPoints(term, selectedClass.id);
       const remainingPoints = Math.round((cfg.maxPerClass - currentTotalPoints) * 100) / 100;
       const isLimitReached = currentTotalPoints >= cfg.maxPerClass;
@@ -557,7 +574,7 @@
                   ${cfg.label}
                 </span>
                 <span class="text-xs font-semibold text-slate-600">
-                  Limite por turma: <strong class="text-slate-900">${cfg.maxPerClass} pts</strong> • Média: <strong class="text-blue-700">${cfg.passing} pts</strong>
+                  Pontuação desta etapa: <strong class="text-slate-900">0 a ${cfg.maxPerClass} pts por turma</strong> • Média: <strong class="text-blue-700">${cfg.passing} pts</strong>
                 </span>
               </div>
               <h2 class="text-xl font-extrabold text-slate-800 mt-1">
@@ -577,10 +594,10 @@
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
               <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-1">
-                <i class="fa-solid fa-file-circle-plus text-blue-600"></i> Lançar Instrumento de Avaliação
+                <i class="fa-solid fa-file-circle-plus text-blue-600"></i> Lançar Instrumento de Avaliação (${cfg.label})
               </h3>
               <p class="text-xs text-slate-500 mb-4">
-                Cada turma possui seu próprio limite de <strong>${cfg.maxPerClass} pontos</strong> neste trimestre.
+                Contagem exclusiva do <strong>${cfg.label}</strong>: cada turma inicia em <strong>0 pts</strong> e pode receber até <strong>${cfg.maxPerClass} pts</strong> nesta aba.
               </p>
 
               <form onsubmit="addAssessment(event, '${term}')" class="space-y-4">
@@ -611,7 +628,7 @@
                   </div>
                 </div>
 
-                <!-- Seleção de uma ou várias turmas (cada uma com seu limite próprio) -->
+                <!-- Seleção de uma ou várias turmas (cada uma com seu saldo próprio de 0 a 30/40 neste trimestre) -->
                 <div>
                   <div class="flex items-center justify-between mb-1.5">
                     <label class="block text-xs font-bold text-slate-600 uppercase">Aplicar para a(s) turma(s):</label>
@@ -645,7 +662,7 @@
                   </div>
                 </div>
 
-                <!-- Painel Instantâneo de Pontuação por Turma -->
+                <!-- Painel Instantâneo de Pontuação da Etapa -->
                 <div id="instant-points-box-${term}" class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs">
                   ${renderInstantPointsSummary(term)}
                 </div>
@@ -654,6 +671,7 @@
                   <button
                     type="submit"
                     id="btn-add-assess-${term}"
+                    ${isLimitReached ? 'disabled' : ''}
                     class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition flex items-center gap-2"
                   >
                     <i class="fa-solid fa-plus"></i> Adicionar Avaliação
@@ -662,12 +680,12 @@
               </form>
             </div>
 
-            <!-- Lista de Avaliações e Limite Individual da Turma Selecionada -->
+            <!-- Lista de Avaliações e Saldo Individual da Turma neste Trimestre -->
             <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between mb-3">
                   <h3 class="text-base font-bold text-slate-800">
-                    Avaliações — ${escapeHtml(selectedClass.name)}
+                    Avaliações (${cfg.label}) — ${escapeHtml(selectedClass.name)}
                   </h3>
                   <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${isLimitReached ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                     ${formatNum(currentTotalPoints)} / ${cfg.maxPerClass} pts
@@ -680,7 +698,8 @@
 
                 ${classAssessments.length === 0 ? `
                   <div class="py-8 text-center text-slate-400 text-sm border-2 border-dashed border-slate-200 rounded-xl">
-                    Nenhuma avaliação lançada para esta turma ainda.
+                    Nenhuma avaliação lançada no <strong>${cfg.label}</strong> para esta turma.<br>
+                    <span class="text-xs text-slate-500">(Contagem iniciada em 0 de ${cfg.maxPerClass} pontos)</span>
                   </div>
                 ` : `
                   <ul class="space-y-2 max-h-60 overflow-y-auto pr-1">
@@ -700,7 +719,7 @@
               </div>
 
               <div class="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 flex justify-between">
-                <span>Saldo disponível nesta turma:</span>
+                <span>Saldo disponível neste trimestre (${escapeHtml(selectedClass.name)}):</span>
                 <strong class="${remainingPoints === 0 ? 'text-emerald-600' : 'text-slate-800'}">${formatNum(remainingPoints)} pts</strong>
               </div>
             </div>
@@ -711,7 +730,7 @@
             <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
-                  <i class="fa-solid fa-pen-nib text-indigo-600"></i> Lançamento de Notas dos Alunos — ${escapeHtml(selectedClass.name)}
+                  <i class="fa-solid fa-pen-nib text-indigo-600"></i> Lançamento de Notas dos Alunos — ${escapeHtml(selectedClass.name)} (${cfg.label})
                 </h3>
                 <p class="text-xs text-slate-500">Selecione um aluno à esquerda e digite suas notas nos campos ao lado.</p>
               </div>
@@ -729,7 +748,7 @@
               </div>
             ` : classAssessments.length === 0 ? `
               <div class="p-8 text-center text-slate-400 text-sm">
-                Lance pelo menos uma avaliação para esta turma acima para habilitar a digitação das notas.
+                Lance pelo menos uma avaliação no <strong>${cfg.label}</strong> acima para habilitar a digitação das notas.
               </div>
             ` : `
               <div class="grid grid-cols-1 md:grid-cols-12">
@@ -764,7 +783,7 @@
                         <h4 class="text-lg font-extrabold text-slate-800">${escapeHtml(selectedStudent.name)}</h4>
                       </div>
                       <div class="text-right">
-                        <span class="text-xs text-slate-500 block">Somatória Atual</span>
+                        <span class="text-xs text-slate-500 block">Somatória (${cfg.label})</span>
                         <span id="selected-student-sum-${term}" class="text-xl font-extrabold ${getStudentTermSum(term, selectedStudent.id, selectedClass.id) < cfg.passing ? 'text-red-600' : 'text-blue-600'}">
                           ${formatNum(getStudentTermSum(term, selectedStudent.id, selectedClass.id))} / ${cfg.maxPerClass}
                         </span>
@@ -819,10 +838,10 @@
             <div class="px-6 py-4 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 class="text-base font-bold text-amber-900 flex items-center gap-2">
-                  <i class="fa-solid fa-rotate-left text-amber-600"></i> Recuperação da Etapa — ${escapeHtml(selectedClass.name)}
+                  <i class="fa-solid fa-rotate-left text-amber-600"></i> Recuperação da Etapa (${cfg.label}) — ${escapeHtml(selectedClass.name)}
                 </h3>
                 <p class="text-xs text-amber-800">
-                  Exibindo exclusivamente os alunos com nota total inferior a <strong>${cfg.passing} pontos</strong>.
+                  Exibindo exclusivamente os alunos com nota total inferior a <strong>${cfg.passing} pontos</strong> neste trimestre.
                 </p>
               </div>
               <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-200/70 text-amber-900 self-start sm:self-center">
@@ -1231,7 +1250,7 @@
         <form onsubmit="transferStudent(event, '${studentId}')" class="space-y-4">
           <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
             <strong>Aluno:</strong> ${escapeHtml(st.name)}<br>
-            Ao remanejar, todas as notas, recuperações e dados deste aluno serão transferidos automaticamente para a nova turma (respeitando o limite individual daquela turma).
+            Ao remanejar, todas as notas, recuperações e dados deste aluno serão transferidos automaticamente para a nova turma.
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Selecione a Turma de Destino</label>
@@ -1323,7 +1342,7 @@
     }
 
     // =========================================================================
-    // AÇÕES: AVALIAÇÕES, NOTAS E RECUPERAÇÃO — LIMITE INDIVIDUAL POR TURMA
+    // AÇÕES: AVALIAÇÕES, NOTAS E RECUPERAÇÃO (ISOLADAS POR TRIMESTRE E TURMA)
     // =========================================================================
     function selectTermClass(term, classId) {
       const uiKeyClass = term === 't1' ? 'selectedClassT1' : term === 't2' ? 'selectedClassT2' : 'selectedClassT3';
@@ -1374,7 +1393,7 @@
       }
 
       if (selectedIds.length === 0) {
-        return `<span class="text-slate-600 font-medium">Selecione ao menos uma turma para ver os pontos lançados naquela turma (limite individual: ${cfg.maxPerClass} pts).</span>`;
+        return `<span class="text-slate-600 font-medium">Selecione ao menos uma turma para ver os pontos lançados no ${cfg.label} (inicia em 0, máximo de ${cfg.maxPerClass} pts por turma).</span>`;
       }
 
       let anyExceeds = false;
@@ -1390,10 +1409,10 @@
           <div class="flex items-center justify-between py-1 border-b border-blue-100 last:border-b-0">
             <span class="font-bold text-slate-800">${escapeHtml(cls.name)}</span>
             <div>
-              <span class="text-slate-600">Lançado na turma: <strong>${formatNum(current)} / ${cfg.maxPerClass} pts</strong></span>
+              <span class="text-slate-600">No ${cfg.label}: <strong>${formatNum(current)} / ${cfg.maxPerClass} pts</strong></span>
               ${proposedPts > 0 ? `
                 <span class="ml-2 font-bold ${exceeds ? 'text-red-600' : 'text-emerald-700'}">
-                  → Total na turma: ${formatNum(after)} pts ${exceeds ? `(Limite de ${cfg.maxPerClass} excedido!)` : ''}
+                  → Ficará com ${formatNum(after)} pts ${exceeds ? `(Excede ${cfg.maxPerClass} pts!)` : ''}
                 </span>
               ` : ''}
             </div>
@@ -1403,11 +1422,11 @@
 
       return `
         <div class="font-bold text-blue-900 mb-1 flex items-center justify-between">
-          <span><i class="fa-solid fa-gauge-high mr-1"></i> Pontos Lançados por Turma (Limite Individual):</span>
-          <span>Máx. ${cfg.maxPerClass} pts / turma</span>
+          <span><i class="fa-solid fa-gauge-high mr-1"></i> Pontos no ${cfg.label} (Contagem Individual):</span>
+          <span>0 a ${cfg.maxPerClass} pts / turma</span>
         </div>
         ${itemsHtml}
-        ${anyExceeds ? `<div class="mt-1.5 text-red-600 font-bold"><i class="fa-solid fa-ban mr-1"></i> Uma ou mais turmas selecionadas já atingiram ou ultrapassariam o limite individual de ${cfg.maxPerClass} pontos.</div>` : ''}
+        ${anyExceeds ? `<div class="mt-1.5 text-red-600 font-bold"><i class="fa-solid fa-ban mr-1"></i> Limite de ${cfg.maxPerClass} pontos do ${cfg.label} atingido ou ultrapassado em uma das turmas selecionadas.</div>` : ''}
       `;
     }
 
@@ -1454,12 +1473,12 @@
         return;
       }
 
-      // Valida o limite individual de cada turma selecionada
+      // Valida exclusivamente dentro deste trimestre (term) e para cada turma individualmente
       for (const cid of selectedClassIds) {
         const current = getClassTotalPoints(term, cid);
         if (current >= cfg.maxPerClass || Math.round((current + maxPoints) * 100) / 100 > cfg.maxPerClass) {
           const cls = state.classes.find(c => c.id === cid);
-          showToast(`Na turma "${cls?.name}", já há ${formatNum(current)} pts. O limite individual é ${cfg.maxPerClass} pontos!`, 'error');
+          showToast(`No ${cfg.label}, a turma "${cls?.name}" já possui ${formatNum(current)} pts e não pode passar de ${cfg.maxPerClass} pontos!`, 'error');
           return;
         }
       }
@@ -1475,7 +1494,7 @@
 
       saveState();
       render();
-      showToast(`Avaliação "${name}" (${formatNum(maxPoints)} pts) lançada respeitando o limite de cada turma!`);
+      showToast(`Avaliação "${name}" (${formatNum(maxPoints)} pts) lançada no ${cfg.label}!`);
     }
 
     function deleteAssessment(term, assessmentId) {
@@ -1595,7 +1614,7 @@
       doc.text(`Sistema de Notas — Relatório do ${cfg.label} | Turma: ${cls.name}`, 14, 20);
 
       doc.setFontSize(9);
-      doc.text(`Emissão: ${new Date().toLocaleDateString('pt-BR')} | Limite da Turma: ${cfg.maxPerClass} pts | Média: ${cfg.passing} pts`, 14, 25);
+      doc.text(`Emissão: ${new Date().toLocaleDateString('pt-BR')} | Pontuação da Etapa: ${cfg.maxPerClass} pts | Média: ${cfg.passing} pts`, 14, 25);
 
       const headRow = [
         'Aluno',
