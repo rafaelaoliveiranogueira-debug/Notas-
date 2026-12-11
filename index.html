@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Escola Municipal Francisca Alves - Sistema de Notas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+    }
+    .tab-btn.active {
+      border-bottom: 3px solid #1d4ed8;
+      color: #1d4ed8;
+      background-color: #eff6ff;
+      font-weight: 700;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800">
+
+  <!-- Cabeçalho Institucional -->
+  <header class="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 text-white shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 py-5 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-4 text-center md:text-left">
+        <div class="w-14 h-14 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center text-2xl font-bold border border-white/25 shadow-inner">
+          <i class="fa-solid fa-graduation-cap text-amber-300"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight uppercase">
+            Escola Municipal Francisca Alves
+          </h1>
+          <p class="text-blue-200 text-sm sm:text-base font-medium tracking-wide">
+            Sistema de notas
+          </p>
+        </div>
+      </div>
+
+      <!-- Backup / Restauração Rápida -->
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button onclick="exportBackup()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 transition flex items-center gap-1.5" title="Salvar cópia dos dados em arquivo">
+          <i class="fa-solid fa-download"></i> Exportar Backup
+        </button>
+        <label class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 transition flex items-center gap-1.5 cursor-pointer" title="Carregar cópia de dados">
+          <i class="fa-solid fa-upload"></i> Importar
+          <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
+        </label>
+        <button onclick="resetAllData()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-500/80 hover:bg-red-600 transition flex items-center gap-1.5" title="Apagar todos os dados">
+          <i class="fa-solid fa-trash-can"></i> Limpar Tudo
+        </button>
+      </div>
+    </div>
+
+    <!-- Navegação por Abas -->
+    <nav class="bg-white text-slate-600 border-b border-slate-200 shadow-sm overflow-x-auto">
+      <div class="max-w-7xl mx-auto px-4 flex whitespace-nowrap">
+        <button onclick="switchTab('turmas')" id="tab-turmas" class="tab-btn active px-5 py-3.5 text-sm font-medium hover:text-blue-700 hover:bg-slate-50 transition flex items-center gap-2">
+          <i class="fa-solid fa-users"></i> Turmas e Alunos
+        </button>
+        <button onclick="switchTab('t1')" id="tab-t1" class="tab-btn px-5 py-3.5 text-sm font-medium hover:text-blue-700 hover:bg-slate-50 transition flex items-center gap-2">
+          <i class="fa-solid fa-1"></i> 1° trimestre
+        </button>
+        <button onclick="switchTab('t2')" id="tab-t2" class="tab-btn px-5 py-3.5 text-sm font-medium hover:text-blue-700 hover:bg-slate-50 transition flex items-center gap-2">
+          <i class="fa-solid fa-2"></i> 2° trimestre
+        </button>
+        <button onclick="switchTab('t3')" id="tab-t3" class="tab-btn px-5 py-3.5 text-sm font-medium hover:text-blue-700 hover:bg-slate-50 transition flex items-center gap-2">
+          <i class="fa-solid fa-3"></i> 3° trimestre
+        </button>
+        <button onclick="switchTab('final')" id="tab-final" class="tab-btn px-5 py-3.5 text-sm font-medium hover:text-blue-700 hover:bg-slate-50 transition flex items-center gap-2">
+          <i class="fa-solid fa-award"></i> Situação final
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Toast de Notificação -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300">
+    <div id="toast-content" class="px-4 py-3 rounded-xl shadow-xl text-white text-sm font-semibold flex items-center gap-2.5"></div>
+  </div>
+
+  <!-- Conteúdo Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+    <div id="app-content"></div>
+  </main>
+
+  <!-- Modal Genérico (Editar / Remanejar) -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200 animate-fadeIn">
+      <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-lg text-slate-800"></h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-lg">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-6"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ESTADO DA APLICAÇÃO E PERSISTÊNCIA
+    // =========================================================================
+    const STORAGE_KEY = 'em_francisca_alves_notas_v1';
+
+    let state = {
+      activeTab: 'turmas',
+      classes: [], // { id, name }
+      students: [], // { id, name, classId }
+      assessments: {
+        t1: [], // { id, classId, name, maxPoints }
+        t2: [],
+        t3: []
+      },
+      // grades[term][studentId][assessmentId] = number
+      grades: {
+        t1: {},
+        t2: {},
+        t3: {}
+      },
+      // recovery[term][studentId] = number
+      recovery: {
+        t1: {},
+        t2: {},
+        t3: {}
+      },
+      // orGrades[studentId] = number
+      orGrades: {},
+      // UI selections
+      ui: {
+        selectedClassTabTurmas: '',
+        selectedClassT1: '',
+        selectedStudentT1: '',
+        selectedClassT2: '',
+        selectedStudentT2: '',
+        selectedClassT3: '',
+        selectedStudentT3: '',
+        selectedClassFinal: ''
+      }
+    };
+
+    const TERM_CONFIG = {
+      t1: { label: '1° trimestre', max: 30, passing: 18 },
+      t2: { label: '2° trimestre', max: 30, passing: 18 },
+      t3: { label: '3° trimestre', max: 40, passing: 24 }
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state = {
+            ...state,
+            ...parsed,
+            assessments: { t1: [], t2: [], t3: [], ...(parsed.assessments || {}) },
+            grades: { t1: {}, t2: {}, t3: {}, ...(parsed.grades || {}) },
+            recovery: { t1: {}, t2: {}, t3: {}, ...(parsed.recovery || {}) },
+            orGrades: parsed.orGrades || {},
+            ui: { ...state.ui, ...(parsed.ui || {}) }
+          };
+        }
+      } catch (e) {
+        console.error('Erro ao carregar dados:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Erro ao salvar dados:', e);
+      }
+    }
+
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).substring(2, 7);
+    }
+
+    // Ordenação numérica natural para turmas (ex: 1º Ano, 2º Ano, 10º Ano)
+    function getSortedClasses() {
+      return [...state.classes].sort((a, b) =>
+        a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' })
+      );
+    }
+
+    // Ordenação alfabética para alunos dentro da turma
+    function getStudentsByClass(classId) {
+      return state.students
+        .filter(s => s.classId === classId)
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+    }
+
+    function formatNum(val) {
+      if (val === null || val === undefined || val === '' || isNaN(val)) return '-';
+      const num = Number(val);
+      return Number.isInteger(num) ? num.toString() : num.toFixed(1).replace('.', ',');
+    }
+
+    function parseNum(val) {
+      if (val === '' || val === null || val === undefined) return null;
+      const n = parseFloat(String(val).replace(',', '.'));
+      return isNaN(n) ? null : n;
+    }
+
+    function showToast(message, type = 'success') {
+      const toast = document.getElementById('toast');
+      const content = document.getElementById('toast-content');
+      const colors = {
+        success: 'bg-emerald-600',
+        error: 'bg-red-600',
+        info: 'bg-blue-600',
+        warning: 'bg-amber-600'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        info: 'fa-circle-info',
+        warning: 'fa-triangle-exclamation'
+      };
+      content.className = `px-4 py-3 rounded-xl shadow-xl text-white text-sm font-semibold flex items-center gap-2.5 ${colors[type] || colors.info}`;
+      content.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i> <span>${message}</span>`;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3200);
+    }
+
+    // =========================================================================
+    // CÁLCULOS DE NOTAS
+    // =========================================================================
+    function getClassAssessments(term, classId) {
+      return (state.assessments[term] || []).filter(a => a.classId === classId);
+    }
+
+    function getClassTotalPoints(term, classId) {
+      const list = getClassAssessments(term, classId);
+      const sum = list.reduce((acc, item) => acc + Number(item.maxPoints || 0), 0);
+      return Math.round(sum * 100) / 100;
+    }
+
+    function getStudentTermSum(term, studentId, classId) {
+      const assessments = getClassAssessments(term, classId);
+      const studentGrades = (state.grades[term] && state.grades[term][studentId]) || {};
+      let sum = 0;
+      assessments.forEach(a => {
+        const g = studentGrades[a.id];
+        if (g !== undefined && g !== null && g !== '' && !isNaN(g)) {
+          sum += Number(g);
+        }
+      });
+      return Math.round(sum * 100) / 100;
+    }
+
+    function getStudentTermRecovery(term, studentId) {
+      const val = state.recovery[term] ? state.recovery[term][studentId] : undefined;
+      if (val === undefined || val === null || val === '' || isNaN(val)) return null;
+      return Math.round(Number(val) * 100) / 100;
+    }
+
+    function getStudentTermFinal(term, studentId, classId) {
+      const sum = getStudentTermSum(term, studentId, classId);
+      const rec = getStudentTermRecovery(term, studentId);
+      if (rec !== null) {
+        return Math.max(sum, rec);
+      }
+      return sum;
+    }
+
+    function getStudentAnnualSum(studentId, classId) {
+      const f1 = getStudentTermFinal('t1', studentId, classId);
+      const f2 = getStudentTermFinal('t2', studentId, classId);
+      const f3 = getStudentTermFinal('t3', studentId, classId);
+      return Math.round((f1 + f2 + f3) * 100) / 100;
+    }
+
+    function getStudentOR(studentId) {
+      const val = state.orGrades ? state.orGrades[studentId] : undefined;
+      if (val === undefined || val === null || val === '' || isNaN(val)) return null;
+      return Math.round(Number(val) * 100) / 100;
+    }
+
+    function getStudentFinalSituation(studentId, classId) {
+      const annual = getStudentAnnualSum(studentId, classId);
+      const orGrade = getStudentOR(studentId);
+      if (orGrade !== null) {
+        return Math.max(annual, orGrade);
+      }
+      return annual;
+    }
+
+    // =========================================================================
+    // NAVEGAÇÃO E RENDERIZAÇÃO PRINCIPAL
+    // =========================================================================
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      saveState();
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById(`tab-${tabId}`);
+      if (activeBtn) activeBtn.classList.add('active');
+      render();
+    }
+
+    function render() {
+      const container = document.getElementById('app-content');
+      const classes = getSortedClasses();
+
+      // Garantir seleções válidas de turma
+      if (classes.length > 0) {
+        if (!classes.some(c => c.id === state.ui.selectedClassTabTurmas)) {
+          state.ui.selectedClassTabTurmas = classes[0].id;
+        }
+        if (!classes.some(c => c.id === state.ui.selectedClassT1)) {
+          state.ui.selectedClassT1 = classes[0].id;
+        }
+        if (!classes.some(c => c.id === state.ui.selectedClassT2)) {
+          state.ui.selectedClassT2 = classes[0].id;
+        }
+        if (!classes.some(c => c.id === state.ui.selectedClassT3)) {
+          state.ui.selectedClassT3 = classes[0].id;
+        }
+        if (!classes.some(c => c.id === state.ui.selectedClassFinal)) {
+          state.ui.selectedClassFinal = classes[0].id;
+        }
+      } else {
+        state.ui.selectedClassTabTurmas = '';
+        state.ui.selectedClassT1 = '';
+        state.ui.selectedClassT2 = '';
+        state.ui.selectedClassT3 = '';
+        state.ui.selectedClassFinal = '';
+      }
+
+      if (state.activeTab === 'turmas') {
+        container.innerHTML = renderTurmasTab();
+      } else if (['t1', 't2', 't3'].includes(state.activeTab)) {
+        container.innerHTML = renderTermTab(state.activeTab);
+      } else if (state.activeTab === 'final') {
+        container.innerHTML = renderFinalTab();
+      }
+    }
+
+    // =========================================================================
+    // ABA 1: TURMAS E ALUNOS
+    // =========================================================================
+    function renderTurmasTab() {
+      const classes = getSortedClasses();
+      const selectedClassId = state.ui.selectedClassTabTurmas;
+      const selectedClass = classes.find(c => c.id === selectedClassId);
+      const students = selectedClass ? getStudentsByClass(selectedClass.id) : [];
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Coluna Esquerda: Cadastro e Lista de Turmas -->
+          <div class="lg:col-span-5 space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
+                <i class="fa-solid fa-chalkboard text-blue-600"></i> Inserir Nova Turma
+              </h2>
+              <form onsubmit="addClass(event)" class="flex gap-2">
+                <input
+                  type="text"
+                  id="new-class-name"
+                  placeholder="Ex: 6º Ano A, 7º Ano B..."
+                  required
+                  class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
+                />
+                <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition shadow-xs flex items-center gap-1.5">
+                  <i class="fa-solid fa-plus"></i> Criar
+                </button>
+              </form>
+              <p class="text-xs text-slate-400 mt-2">
+                <i class="fa-solid fa-arrow-down-1-9 mr-1"></i> As turmas são organizadas automaticamente em ordem numérica.
+              </p>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="font-bold text-slate-800">Turmas Cadastradas (${classes.length})</h3>
+              </div>
+              ${classes.length === 0 ? `
+                <div class="p-8 text-center text-slate-400">
+                  <i class="fa-solid fa-folder-open text-3xl mb-2"></i>
+                  <p class="text-sm">Nenhuma turma cadastrada ainda.</p>
+                </div>
+              ` : `
+                <ul class="divide-y divide-slate-100">
+                  ${classes.map(cls => {
+                    const count = state.students.filter(s => s.classId === cls.id).length;
+                    const isSelected = cls.id === selectedClassId;
+                    return `
+                      <li class="p-4 flex items-center justify-between transition cursor-pointer ${isSelected ? 'bg-blue-50/80 border-l-4 border-blue-600' : 'hover:bg-slate-50'}"
+                          onclick="selectClassInTurmas('${cls.id}')">
+                        <div>
+                          <div class="font-bold text-slate-800 flex items-center gap-2">
+                            <span>${escapeHtml(cls.name)}</span>
+                            ${isSelected ? '<span class="text-[11px] bg-blue-600 text-white px-2 py-0.5 rounded-full">Selecionada</span>' : ''}
+                          </div>
+                          <span class="text-xs text-slate-500">${count} ${count === 1 ? 'aluno' : 'alunos'}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
+                          <button onclick="openEditClassModal('${cls.id}')" class="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" title="Modificar nome da turma">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                          </button>
+                          <button onclick="deleteClass('${cls.id}')" class="p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Excluir turma">
+                            <i class="fa-solid fa-trash"></i>
+                          </button>
+                        </div>
+                      </li>
+                    `;
+                  }).join('')}
+                </ul>
+              `}
+            </div>
+          </div>
+
+          <!-- Coluna Direita: Alunos da Turma Selecionada -->
+          <div class="lg:col-span-7">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div class="px-6 py-5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-user-graduate text-indigo-600"></i>
+                    ${selectedClass ? `Alunos — ${escapeHtml(selectedClass.name)}` : 'Gerenciar Alunos'}
+                  </h2>
+                  <p class="text-xs text-slate-500">Ordem alfabética automática • Remanejamento mantém todas as notas</p>
+                </div>
+                ${classes.length > 0 ? `
+                  <select onchange="selectClassInTurmas(this.value)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500">
+                    ${classes.map(c => `<option value="${c.id}" ${c.id === selectedClassId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                ` : ''}
+              </div>
+
+              ${!selectedClass ? `
+                <div class="p-12 text-center text-slate-400">
+                  <i class="fa-solid fa-arrow-left text-3xl mb-3"></i>
+                  <p class="font-medium">Crie ou selecione uma turma ao lado para inserir alunos.</p>
+                </div>
+              ` : `
+                <div class="p-6 border-b border-slate-100 bg-white">
+                  <form onsubmit="addStudent(event)" class="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      id="new-student-name"
+                      placeholder="Nome completo do aluno..."
+                      required
+                      class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+                    />
+                    <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm transition flex items-center justify-center gap-1.5">
+                      <i class="fa-solid fa-user-plus"></i> Inserir Aluno
+                    </button>
+                  </form>
+                  <details class="mt-3">
+                    <summary class="text-xs text-indigo-600 font-semibold cursor-pointer hover:underline">
+                      + Inserir vários alunos de uma vez (lista)
+                    </summary>
+                    <div class="mt-2 space-y-2">
+                      <textarea id="bulk-students-names" rows="3" placeholder="Cole os nomes dos alunos (um por linha)..." class="w-full p-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                      <button type="button" onclick="addBulkStudents()" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg">
+                        Adicionar Lista de Alunos
+                      </button>
+                    </div>
+                  </details>
+                </div>
+
+                ${students.length === 0 ? `
+                  <div class="p-10 text-center text-slate-400">
+                    <i class="fa-solid fa-users-slash text-3xl mb-2"></i>
+                    <p class="text-sm">Nenhum aluno cadastrado nesta turma.</p>
+                  </div>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                      <thead>
+                        <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
+                          <th class="py-3 px-6 w-12">#</th>
+                          <th class="py-3 px-4">Nome do Aluno (Ordem Alfabética)</th>
+                          <th class="py-3 px-6 text-right">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 text-sm">
+                        ${students.map((st, idx) => `
+                          <tr class="hover:bg-slate-50 transition">
+                            <td class="py-3 px-6 text-slate-400 font-mono text-xs">${idx + 1}</td>
+                            <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(st.name)}</td>
+                            <td class="py-3 px-6 text-right whitespace-nowrap">
+                              <button onclick="openEditStudentModal('${st.id}')" class="px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg mr-1 transition" title="Modificar nome">
+                                <i class="fa-solid fa-pen"></i> Editar
+                              </button>
+                              <button onclick="openTransferStudentModal('${st.id}')" class="px-2.5 py-1.5 text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg mr-1 transition" title="Remanejar aluno para outra turma">
+                                <i class="fa-solid fa-right-left"></i> Remanejar
+                              </button>
+                              <button onclick="deleteStudent('${st.id}')" class="px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition" title="Excluir aluno">
+                                <i class="fa-solid fa-trash"></i>
+                              </button>
+                            </td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ABAS 2, 3 E 4: TRIMESTRES (1°, 2° E 3°)
+    // =========================================================================
+    function renderTermTab(term) {
+      const cfg = TERM_CONFIG[term];
+      const classes = getSortedClasses();
+      const uiKeyClass = term === 't1' ? 'selectedClassT1' : term === 't2' ? 'selectedClassT2' : 'selectedClassT3';
+      const uiKeyStudent = term === 't1' ? 'selectedStudentT1' : term === 't2' ? 'selectedStudentT2' : 'selectedStudentT3';
+
+      if (classes.length === 0) {
+        return `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
+            <i class="fa-solid fa-school text-4xl text-slate-300 mb-3"></i>
+            <h3 class="text-lg font-bold text-slate-700">Nenhuma turma cadastrada</h3>
+            <p class="text-sm text-slate-500 mt-1 mb-4">Cadastre as turmas e alunos na aba "Turmas e Alunos" antes de lançar avaliações.</p>
+            <button onclick="switchTab('turmas')" class="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700">
+              Ir para Turmas e Alunos
+            </button>
+          </div>
+        `;
+      }
+
+      const selectedClassId = state.ui[uiKeyClass] || classes[0].id;
+      const selectedClass = classes.find(c => c.id === selectedClassId) || classes[0];
+      const classAssessments = getClassAssessments(term, selectedClass.id);
+      const currentTotalPoints = getClassTotalPoints(term, selectedClass.id);
+      const remainingPoints = Math.round((cfg.max - currentTotalPoints) * 100) / 100;
+      const isLimitReached = currentTotalPoints >= cfg.max;
+
+      const students = getStudentsByClass(selectedClass.id);
+      let selectedStudentId = state.ui[uiKeyStudent];
+      if (!students.some(s => s.id === selectedStudentId)) {
+        selectedStudentId = students.length > 0 ? students[0].id : '';
+        state.ui[uiKeyStudent] = selectedStudentId;
+      }
+      const selectedStudent = students.find(s => s.id === selectedStudentId);
+
+      // Alunos abaixo da média para recuperação
+      const recoveryStudents = students.filter(st => {
+        const sum = getStudentTermSum(term, st.id, selectedClass.id);
+        return sum < cfg.passing;
+      });
+
+      return `
+        <div class="space-y-8">
+          <!-- Cabeçalho da Etapa + Seletor de Turma Ativa -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <span class="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-blue-100 text-blue-800">
+                  ${cfg.label}
+                </span>
+                <span class="text-xs font-semibold text-slate-500">
+                  Pontuação máxima: <strong class="text-slate-800">${cfg.max} pts</strong> • Média: <strong class="text-blue-700">${cfg.passing} pts</strong>
+                </span>
+              </div>
+              <h2 class="text-xl font-extrabold text-slate-800 mt-1">
+                Gestão de Avaliações e Notas — ${escapeHtml(selectedClass.name)}
+              </h2>
+            </div>
+
+            <div class="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <label class="text-xs font-bold uppercase text-slate-500 whitespace-nowrap">Turma em exibição:</label>
+              <select onchange="selectTermClass('${term}', this.value)" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-bold text-blue-900 outline-none focus:ring-2 focus:ring-blue-500">
+                ${classes.map(c => `<option value="${c.id}" ${c.id === selectedClass.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <!-- SEÇÃO 1: LANÇAR INSTRUMENTOS DE AVALIAÇÃO -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
+                <i class="fa-solid fa-file-circle-plus text-blue-600"></i> Lançar Instrumento de Avaliação
+              </h3>
+
+              <form onsubmit="addAssessment(event, '${term}')" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nome da Avaliação</label>
+                    <input
+                      type="text"
+                      id="assess-name-${term}"
+                      placeholder="Ex: Prova Mensal, Trabalho, Simulado..."
+                      required
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Valor (Pontos)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      max="${cfg.max}"
+                      id="assess-points-${term}"
+                      placeholder="Ex: 10"
+                      oninput="updateInstantPointsPreview('${term}')"
+                      required
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <!-- Seleção de uma ou várias turmas -->
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label class="block text-xs font-bold text-slate-600 uppercase">Aplicar para a(s) turma(s):</label>
+                    <button type="button" onclick="toggleAllAssessClasses('${term}')" class="text-xs text-blue-600 font-semibold hover:underline">
+                      Selecionar / Desmarcar todas
+                    </button>
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 max-h-40 overflow-y-auto">
+                    ${classes.map(c => {
+                      const pts = getClassTotalPoints(term, c.id);
+                      const full = pts >= cfg.max;
+                      return `
+                        <label class="flex items-center gap-2 p-2 rounded-lg border ${full ? 'bg-red-50/60 border-red-200 opacity-75' : 'bg-white border-slate-200 hover:border-blue-400'} cursor-pointer text-xs">
+                          <input
+                            type="checkbox"
+                            name="assess-classes-${term}"
+                            value="${c.id}"
+                            ${c.id === selectedClass.id ? 'checked' : ''}
+                            onchange="updateInstantPointsPreview('${term}')"
+                            class="rounded text-blue-600 focus:ring-blue-500"
+                          />
+                          <div class="truncate">
+                            <div class="font-bold text-slate-800 truncate">${escapeHtml(c.name)}</div>
+                            <div class="text-[11px] ${full ? 'text-red-600 font-bold' : 'text-slate-500'}">${formatNum(pts)}/${cfg.max} pts</div>
+                          </div>
+                        </label>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- Painel Instantâneo de Pontuação -->
+                <div id="instant-points-box-${term}" class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs">
+                  ${renderInstantPointsSummary(term)}
+                </div>
+
+                <div class="flex justify-end">
+                  <button
+                    type="submit"
+                    id="btn-add-assess-${term}"
+                    class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition flex items-center gap-2"
+                  >
+                    <i class="fa-solid fa-plus"></i> Adicionar Avaliação
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Lista de Avaliações Lançadas na Turma Selecionada -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="text-base font-bold text-slate-800">
+                    Avaliações em ${escapeHtml(selectedClass.name)}
+                  </h3>
+                  <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${isLimitReached ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                    ${formatNum(currentTotalPoints)} / ${cfg.max} pts
+                  </span>
+                </div>
+
+                <!-- Barra de progresso -->
+                <div class="w-full bg-slate-100 rounded-full h-2.5 mb-4 overflow-hidden">
+                  <div class="h-2.5 rounded-full transition-all duration-300 ${isLimitReached ? 'bg-emerald-500' : 'bg-blue-600'}" style="width: ${Math.min(100, (currentTotalPoints / cfg.max) * 100)}%"></div>
+                </div>
+
+                ${classAssessments.length === 0 ? `
+                  <div class="py-8 text-center text-slate-400 text-sm border-2 border-dashed border-slate-200 rounded-xl">
+                    Nenhuma avaliação lançada para esta turma ainda.
+                  </div>
+                ` : `
+                  <ul class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    ${classAssessments.map(a => `
+                      <li class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-sm">
+                        <div>
+                          <span class="font-bold text-slate-800">${escapeHtml(a.name)}</span>
+                          <span class="ml-2 text-xs font-semibold px-2 py-0.5 rounded bg-blue-100 text-blue-800">${formatNum(a.maxPoints)} pts</span>
+                        </div>
+                        <button onclick="deleteAssessment('${term}', '${a.id}')" class="text-slate-400 hover:text-red-600 p-1.5 rounded-lg hover:bg-red-50 transition" title="Excluir avaliação">
+                          <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                      </li>
+                    `).join('')}
+                  </ul>
+                `}
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 flex justify-between">
+                <span>Pontos restantes disponíveis:</span>
+                <strong class="${remainingPoints === 0 ? 'text-emerald-600' : 'text-slate-800'}">${formatNum(remainingPoints)} pts</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- SEÇÃO 2: LANÇAR NOTAS POR ALUNO SELECIONADO -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-pen-nib text-indigo-600"></i> Lançamento de Notas dos Alunos — ${escapeHtml(selectedClass.name)}
+                </h3>
+                <p class="text-xs text-slate-500">Selecione um aluno à esquerda e digite suas notas nos campos ao lado.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-slate-500">Turma:</span>
+                <select onchange="selectTermClass('${term}', this.value)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700">
+                  ${classes.map(c => `<option value="${c.id}" ${c.id === selectedClass.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            ${students.length === 0 ? `
+              <div class="p-8 text-center text-slate-400 text-sm">
+                Esta turma não possui alunos cadastrados.
+              </div>
+            ` : classAssessments.length === 0 ? `
+              <div class="p-8 text-center text-slate-400 text-sm">
+                Lance pelo menos uma avaliação acima para habilitar a digitação das notas.
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-12">
+                <!-- Lista de Alunos da Sala para Seleção -->
+                <div class="md:col-span-5 border-b md:border-b-0 md:border-r border-slate-200 max-h-96 overflow-y-auto divide-y divide-slate-100">
+                  ${students.map((st, index) => {
+                    const isSel = st.id === selectedStudentId;
+                    const sum = getStudentTermSum(term, st.id, selectedClass.id);
+                    const colorClass = sum < cfg.passing ? 'text-red-600' : 'text-blue-600';
+                    return `
+                      <button
+                        type="button"
+                        onclick="selectTermStudent('${term}', '${st.id}')"
+                        class="w-full text-left px-5 py-3.5 flex items-center justify-between transition ${isSel ? 'bg-indigo-50 border-l-4 border-indigo-600 font-bold' : 'hover:bg-slate-50'}"
+                      >
+                        <div class="flex items-center gap-2.5 truncate">
+                          <span class="text-xs text-slate-400 font-mono w-5">${index + 1}.</span>
+                          <span class="text-sm text-slate-800 truncate">${escapeHtml(st.name)}</span>
+                        </div>
+                        <span class="text-xs font-extrabold ${colorClass} ml-2 whitespace-nowrap">
+                          ${formatNum(sum)} pts
+                        </span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+
+                <!-- Campos de Nota ao Lado do Aluno Selecionado -->
+                <div class="md:col-span-7 p-6 bg-slate-50/40">
+                  ${selectedStudent ? `
+                    <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-200">
+                      <div>
+                        <span class="text-xs uppercase font-bold text-indigo-600">Aluno Selecionado</span>
+                        <h4 class="text-lg font-extrabold text-slate-800">${escapeHtml(selectedStudent.name)}</h4>
+                      </div>
+                      <div class="text-right">
+                        <span class="text-xs text-slate-500 block">Somatória Atual</span>
+                        <span id="selected-student-sum-${term}" class="text-xl font-extrabold ${getStudentTermSum(term, selectedStudent.id, selectedClass.id) < cfg.passing ? 'text-red-600' : 'text-blue-600'}">
+                          ${formatNum(getStudentTermSum(term, selectedStudent.id, selectedClass.id))} / ${cfg.max}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="space-y-3">
+                      ${classAssessments.map(a => {
+                        const currentVal = (state.grades[term][selectedStudent.id] && state.grades[term][selectedStudent.id][a.id] !== undefined)
+                          ? state.grades[term][selectedStudent.id][a.id]
+                          : '';
+                        return `
+                          <div class="flex items-center justify-between gap-4 bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                            <div>
+                              <div class="font-bold text-sm text-slate-800">${escapeHtml(a.name)}</div>
+                              <div class="text-xs text-slate-500">Valor máximo: <strong>${formatNum(a.maxPoints)} pts</strong></div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="${a.maxPoints}"
+                                value="${currentVal}"
+                                placeholder="0,0"
+                                onchange="saveStudentGrade('${term}', '${selectedStudent.id}', '${a.id}', this.value, ${a.maxPoints}, this)"
+                                class="w-28 px-3 py-2 text-right font-bold text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none"
+                              />
+                              <span class="text-xs font-semibold text-slate-400">/ ${formatNum(a.maxPoints)}</span>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+
+                    <div class="mt-5 flex justify-between items-center">
+                      <button type="button" onclick="navigateTermStudent('${term}', -1)" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+                        <i class="fa-solid fa-chevron-left mr-1"></i> Aluno Anterior
+                      </button>
+                      <button type="button" onclick="navigateTermStudent('${term}', 1)" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">
+                        Próximo Aluno <i class="fa-solid fa-chevron-right ml-1"></i>
+                      </button>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `}
+          </div>
+
+          <!-- SEÇÃO 3: RECUPERAÇÃO DA ETAPA -->
+          <div class="bg-white rounded-2xl shadow-sm border border-amber-200 overflow-hidden">
+            <div class="px-6 py-4 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold text-amber-900 flex items-center gap-2">
+                  <i class="fa-solid fa-rotate-left text-amber-600"></i> Recuperação da Etapa — ${escapeHtml(selectedClass.name)}
+                </h3>
+                <p class="text-xs text-amber-800">
+                  Exibindo exclusivamente os alunos com nota total inferior a <strong>${cfg.passing} pontos</strong>.
+                </p>
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-200/70 text-amber-900 self-start sm:self-center">
+                ${recoveryStudents.length} ${recoveryStudents.length === 1 ? 'aluno em recuperação' : 'alunos em recuperação'}
+              </span>
+            </div>
+
+            ${recoveryStudents.length === 0 ? `
+              <div class="p-8 text-center text-emerald-700 bg-emerald-50/30 text-sm font-medium">
+                <i class="fa-solid fa-circle-check text-xl mb-1 block text-emerald-500"></i>
+                Nenhum aluno desta turma ficou abaixo de ${cfg.passing} pontos nesta etapa.
+              </div>
+            ` : `
+              <div class="divide-y divide-slate-100">
+                ${recoveryStudents.map(st => {
+                  const sum = getStudentTermSum(term, st.id, selectedClass.id);
+                  const recVal = (state.recovery[term] && state.recovery[term][st.id] !== undefined)
+                    ? state.recovery[term][st.id]
+                    : '';
+                  return `
+                    <div class="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-amber-50/30">
+                      <div>
+                        <span class="font-bold text-slate-800 text-sm">${escapeHtml(st.name)}</span>
+                        <span class="ml-3 text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-200">
+                          Nota Total: ${formatNum(sum)} pts
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <label class="text-xs font-semibold text-slate-600">Nota da Recuperação:</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="${cfg.max}"
+                          value="${recVal}"
+                          placeholder="0,0"
+                          onchange="saveStudentRecovery('${term}', '${st.id}', this.value, ${cfg.max}, this)"
+                          class="w-28 px-3 py-1.5 text-right font-bold text-sm rounded-lg border border-amber-300 focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                        />
+                        <span class="text-xs text-slate-400">/ ${cfg.max}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <!-- SEÇÃO 4: PRÉVIA CONSOLIDADA E RELATÓRIO PDF DA ETAPA -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 bg-slate-800 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-bold flex items-center gap-2">
+                  <i class="fa-solid fa-table-list text-blue-300"></i> Quadro de Notas — ${cfg.label} (${escapeHtml(selectedClass.name)})
+                </h3>
+                <p class="text-xs text-slate-300">
+                  Vermelho: abaixo de ${cfg.passing} pts • Azul: ${cfg.passing} pts ou maior
+                </p>
+              </div>
+              <button
+                onclick="generateTermPDF('${term}', '${selectedClass.id}')"
+                class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm transition shadow flex items-center justify-center gap-2"
+              >
+                <i class="fa-solid fa-file-pdf"></i> Gerar Relatório da Turma em PDF
+              </button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700 text-xs uppercase border-b border-slate-200">
+                    <th class="py-3 px-4">Aluno</th>
+                    ${classAssessments.map(a => `
+                      <th class="py-3 px-3 text-center">
+                        <div>${escapeHtml(a.name)}</div>
+                        <div class="text-[10px] text-slate-400 font-normal">(${formatNum(a.maxPoints)} pts)</div>
+                      </th>
+                    `).join('')}
+                    <th class="py-3 px-3 text-center bg-slate-200/70 font-extrabold">Nota Total</th>
+                    <th class="py-3 px-3 text-center">Recuperação</th>
+                    <th class="py-3 px-4 text-center bg-blue-50 font-extrabold text-blue-900">Nota Final da Etapa</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${students.length === 0 ? `
+                    <tr><td colspan="${classAssessments.length + 4}" class="py-8 text-center text-slate-400">Nenhum aluno cadastrado nesta turma.</td></tr>
+                  ` : students.map(st => {
+                    const total = getStudentTermSum(term, st.id, selectedClass.id);
+                    const rec = getStudentTermRecovery(term, st.id);
+                    const finalGrade = getStudentTermFinal(term, st.id, selectedClass.id);
+                    const totalColor = total < cfg.passing ? 'text-red-600' : 'text-blue-600';
+                    const finalColor = finalGrade < cfg.passing ? 'text-red-600' : 'text-blue-600';
+
+                    return `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(st.name)}</td>
+                        ${classAssessments.map(a => {
+                          const g = state.grades[term][st.id] ? state.grades[term][st.id][a.id] : undefined;
+                          return `<td class="py-3 px-3 text-center text-slate-600">${formatNum(g)}</td>`;
+                        }).join('')}
+                        <td class="py-3 px-3 text-center font-extrabold bg-slate-50 ${totalColor}">${formatNum(total)}</td>
+                        <td class="py-3 px-3 text-center font-semibold text-slate-700">${rec !== null ? formatNum(rec) : '-'}</td>
+                        <td class="py-3 px-4 text-center font-extrabold bg-blue-50/40 ${finalColor}">${formatNum(finalGrade)}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ABA 5: SITUAÇÃO FINAL
+    // =========================================================================
+    function renderFinalTab() {
+      const classes = getSortedClasses();
+
+      if (classes.length === 0) {
+        return `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
+            <i class="fa-solid fa-school text-4xl text-slate-300 mb-3"></i>
+            <h3 class="text-lg font-bold text-slate-700">Nenhuma turma cadastrada</h3>
+            <p class="text-sm text-slate-500 mt-1 mb-4">Cadastre turmas e lance as notas dos trimestres para visualizar a Situação Final.</p>
+            <button onclick="switchTab('turmas')" class="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700">
+              Ir para Turmas e Alunos
+            </button>
+          </div>
+        `;
+      }
+
+      const selectedClassId = state.ui.selectedClassFinal || classes[0].id;
+      const selectedClass = classes.find(c => c.id === selectedClassId) || classes[0];
+      const students = getStudentsByClass(selectedClass.id);
+
+      return `
+        <div class="space-y-6">
+          <!-- Cabeçalho da Situação Final -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <span class="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-indigo-100 text-indigo-800">
+                Consolidado Anual (100 Pontos)
+              </span>
+              <h2 class="text-xl font-extrabold text-slate-800 mt-1">
+                Situação Final — ${escapeHtml(selectedClass.name)}
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Média anual: <strong>60 pontos</strong> • Notas abaixo de 60 em <span class="text-red-600 font-bold">vermelho</span> e 60 ou maiores em <span class="text-blue-600 font-bold">azul</span>.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                <label class="text-xs font-bold uppercase text-slate-500">Turma:</label>
+                <select onchange="selectFinalClass(this.value)" class="bg-transparent text-sm font-bold text-blue-900 outline-none">
+                  ${classes.map(c => `<option value="${c.id}" ${c.id === selectedClass.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+
+              <button
+                onclick="generateFinalPDF('${selectedClass.id}')"
+                class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm transition shadow flex items-center gap-2"
+              >
+                <i class="fa-solid fa-file-pdf"></i> Gerar Relatório Final em PDF
+              </button>
+            </div>
+          </div>
+
+          <!-- Tabela da Situação Final -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-800 text-white text-xs uppercase tracking-wider">
+                    <th class="py-3.5 px-5">Aluno</th>
+                    <th class="py-3.5 px-3 text-center">1° Trim.<br><span class="text-[10px] font-normal text-slate-300">(Máx 30)</span></th>
+                    <th class="py-3.5 px-3 text-center">2° Trim.<br><span class="text-[10px] font-normal text-slate-300">(Máx 30)</span></th>
+                    <th class="py-3.5 px-3 text-center">3° Trim.<br><span class="text-[10px] font-normal text-slate-300">(Máx 40)</span></th>
+                    <th class="py-3.5 px-4 text-center bg-slate-700 font-extrabold">Soma Anual<br><span class="text-[10px] font-normal text-slate-300">(Máx 100)</span></th>
+                    <th class="py-3.5 px-4 text-center bg-amber-900/60">Nota de OR</th>
+                    <th class="py-3.5 px-5 text-center bg-indigo-900 font-extrabold border-l-2 border-indigo-400">Situação Final</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                  ${students.length === 0 ? `
+                    <tr><td colspan="7" class="py-10 text-center text-slate-400">Nenhum aluno cadastrado nesta turma.</td></tr>
+                  ` : students.map(st => {
+                    const f1 = getStudentTermFinal('t1', st.id, selectedClass.id);
+                    const f2 = getStudentTermFinal('t2', st.id, selectedClass.id);
+                    const f3 = getStudentTermFinal('t3', st.id, selectedClass.id);
+                    const annual = getStudentAnnualSum(st.id, selectedClass.id);
+                    const needsOR = annual < 60;
+                    const orVal = getStudentOR(st.id);
+                    const finalSit = getStudentFinalSituation(st.id, selectedClass.id);
+
+                    const annualColor = annual < 60 ? 'text-red-600' : 'text-blue-600';
+                    const finalColor = finalSit < 60 ? 'text-red-600' : 'text-blue-600';
+                    const finalBg = finalSit < 60 ? 'bg-red-50/80 border-red-200' : 'bg-blue-50/80 border-blue-200';
+
+                    return `
+                      <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3.5 px-5 font-bold text-slate-800">${escapeHtml(st.name)}</td>
+                        <td class="py-3.5 px-3 text-center font-semibold ${f1 < 18 ? 'text-red-600' : 'text-blue-600'}">${formatNum(f1)}</td>
+                        <td class="py-3.5 px-3 text-center font-semibold ${f2 < 18 ? 'text-red-600' : 'text-blue-600'}">${formatNum(f2)}</td>
+                        <td class="py-3.5 px-3 text-center font-semibold ${f3 < 24 ? 'text-red-600' : 'text-blue-600'}">${formatNum(f3)}</td>
+                        <td class="py-3.5 px-4 text-center font-extrabold bg-slate-50 ${annualColor}">${formatNum(annual)}</td>
+                        <td class="py-3.5 px-4 text-center">
+                          ${needsOR ? `
+                            <div class="inline-flex items-center gap-1">
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="100"
+                                value="${orVal !== null ? orVal : ''}"
+                                placeholder="OR"
+                                onchange="saveStudentOR('${st.id}', this.value, this)"
+                                class="w-24 px-2.5 py-1.5 text-center font-bold text-sm rounded-lg border-2 border-amber-400 bg-amber-50/50 focus:ring-2 focus:ring-amber-500 outline-none"
+                              />
+                            </div>
+                          ` : `
+                            <span class="text-xs text-slate-400 font-medium">Dispensado</span>
+                          `}
+                        </td>
+                        <td class="py-3.5 px-5 text-center border-l-2 border-indigo-200 ${finalBg}">
+                          <div class="inline-flex flex-col items-center px-3 py-1 rounded-xl border ${finalBg} shadow-2xs">
+                            <span class="text-base font-black ${finalColor}">${formatNum(finalSit)}</span>
+                            <span class="text-[10px] font-extrabold uppercase tracking-wide ${finalColor}">
+                              ${finalSit < 60 ? 'Abaixo da Média' : 'Aprovado'}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // AÇÕES: TURMAS E ALUNOS
+    // =========================================================================
+    function addClass(e) {
+      e.preventDefault();
+      const input = document.getElementById('new-class-name');
+      const name = input.value.trim();
+      if (!name) return;
+
+      if (state.classes.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+        showToast('Já existe uma turma com esse nome.', 'warning');
+        return;
+      }
+
+      const newClass = { id: generateId(), name };
+      state.classes.push(newClass);
+      state.ui.selectedClassTabTurmas = newClass.id;
+      saveState();
+      render();
+      showToast(`Turma "${name}" criada com sucesso!`);
+    }
+
+    function selectClassInTurmas(classId) {
+      state.ui.selectedClassTabTurmas = classId;
+      saveState();
+      render();
+    }
+
+    function openEditClassModal(classId) {
+      const cls = state.classes.find(c => c.id === classId);
+      if (!cls) return;
+      openModal('Modificar Nome da Turma', `
+        <form onsubmit="saveClassName(event, '${classId}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nome da Turma</label>
+            <input type="text" id="edit-class-input" value="${escapeHtml(cls.name)}" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+            <button type="submit" class="px-4 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl">Salvar Alteração</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveClassName(e, classId) {
+      e.preventDefault();
+      const val = document.getElementById('edit-class-input').value.trim();
+      if (!val) return;
+      const cls = state.classes.find(c => c.id === classId);
+      if (cls) {
+        cls.name = val;
+        saveState();
+        closeModal();
+        render();
+        showToast('Nome da turma atualizado!');
+      }
+    }
+
+    function deleteClass(classId) {
+      const cls = state.classes.find(c => c.id === classId);
+      if (!cls) return;
+      if (!confirm(`Tem certeza que deseja excluir a turma "${cls.name}"? Todos os alunos e avaliações vinculados a ela também serão removidos.`)) {
+        return;
+      }
+      const studentIds = state.students.filter(s => s.classId === classId).map(s => s.id);
+      state.classes = state.classes.filter(c => c.id !== classId);
+      state.students = state.students.filter(s => s.classId !== classId);
+
+      ['t1', 't2', 't3'].forEach(term => {
+        state.assessments[term] = state.assessments[term].filter(a => a.classId !== classId);
+        studentIds.forEach(sid => {
+          delete state.grades[term][sid];
+          delete state.recovery[term][sid];
+        });
+      });
+      studentIds.forEach(sid => delete state.orGrades[sid]);
+
+      saveState();
+      render();
+      showToast(`Turma "${cls.name}" excluída.`, 'info');
+    }
+
+    function addStudent(e) {
+      e.preventDefault();
+      const input = document.getElementById('new-student-name');
+      const name = input.value.trim();
+      const classId = state.ui.selectedClassTabTurmas;
+      if (!name || !classId) return;
+
+      state.students.push({ id: generateId(), name, classId });
+      saveState();
+      render();
+      showToast(`Aluno "${name}" adicionado!`);
+    }
+
+    function addBulkStudents() {
+      const textarea = document.getElementById('bulk-students-names');
+      const classId = state.ui.selectedClassTabTurmas;
+      if (!textarea || !classId) return;
+
+      const lines = textarea.value
+        .split('\n')
+        .map(l => l.trim())
+        .filter(l => l.length > 0);
+
+      if (lines.length === 0) {
+        showToast('Digite pelo menos um nome na lista.', 'warning');
+        return;
+      }
+
+      lines.forEach(name => {
+        state.students.push({ id: generateId(), name, classId });
+      });
+
+      saveState();
+      render();
+      showToast(`${lines.length} aluno(s) inserido(s) com sucesso!`);
+    }
+
+    function openEditStudentModal(studentId) {
+      const st = state.students.find(s => s.id === studentId);
+      if (!st) return;
+      openModal('Modificar Nome do Aluno', `
+        <form onsubmit="saveStudentName(event, '${studentId}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nome Completo</label>
+            <input type="text" id="edit-student-input" value="${escapeHtml(st.name)}" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+            <button type="submit" class="px-4 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl">Salvar</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveStudentName(e, studentId) {
+      e.preventDefault();
+      const val = document.getElementById('edit-student-input').value.trim();
+      if (!val) return;
+      const st = state.students.find(s => s.id === studentId);
+      if (st) {
+        st.name = val;
+        saveState();
+        closeModal();
+        render();
+        showToast('Nome do aluno atualizado!');
+      }
+    }
+
+    function openTransferStudentModal(studentId) {
+      const st = state.students.find(s => s.id === studentId);
+      if (!st) return;
+      const otherClasses = getSortedClasses().filter(c => c.id !== st.classId);
+
+      if (otherClasses.length === 0) {
+        showToast('Cadastre outra turma primeiro para poder remanejar o aluno.', 'warning');
+        return;
+      }
+
+      openModal('Remanejar Aluno de Turma', `
+        <form onsubmit="transferStudent(event, '${studentId}')" class="space-y-4">
+          <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+            <strong>Aluno:</strong> ${escapeHtml(st.name)}<br>
+            Ao remanejar, todas as notas, recuperações e dados deste aluno serão transferidos automaticamente para a nova turma.
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Selecione a Turma de Destino</label>
+            <select id="transfer-target-class" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+              ${otherClasses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+            <button type="submit" class="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl">Confirmar Remanejamento</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function transferStudent(e, studentId) {
+      e.preventDefault();
+      const targetClassId = document.getElementById('transfer-target-class').value;
+      const st = state.students.find(s => s.id === studentId);
+      if (!st || !targetClassId) return;
+
+      const oldClassId = st.classId;
+      if (oldClassId === targetClassId) return;
+
+      // Remaneja as notas lançadas vinculando às avaliações equivalentes (mesmo nome) da turma destino,
+      // ou criando a avaliação na turma destino se ainda não existir lá, preservando integralmente os pontos do aluno.
+      ['t1', 't2', 't3'].forEach(term => {
+        const studentTermGrades = state.grades[term][studentId];
+        if (!studentTermGrades) return;
+
+        const oldAssessments = getClassAssessments(term, oldClassId);
+        const newAssessments = getClassAssessments(term, targetClassId);
+        const migratedGrades = {};
+
+        oldAssessments.forEach(oldA => {
+          const gradeVal = studentTermGrades[oldA.id];
+          if (gradeVal !== undefined && gradeVal !== null && gradeVal !== '') {
+            // Procura avaliação com mesmo nome na turma de destino
+            let targetA = newAssessments.find(
+              na => na.name.trim().toLowerCase() === oldA.name.trim().toLowerCase()
+            );
+
+            // Se não existir na turma destino, verifica se cabe no limite de pontos e cria
+            if (!targetA) {
+              const currentTargetPts = getClassTotalPoints(term, targetClassId);
+              const maxTermPts = TERM_CONFIG[term].max;
+              if (currentTargetPts + Number(oldA.maxPoints) <= maxTermPts) {
+                targetA = {
+                  id: generateId(),
+                  classId: targetClassId,
+                  name: oldA.name,
+                  maxPoints: oldA.maxPoints
+                };
+                state.assessments[term].push(targetA);
+                newAssessments.push(targetA);
+              }
+            }
+
+            if (targetA) {
+              migratedGrades[targetA.id] = Math.min(Number(gradeVal), Number(targetA.maxPoints));
+            }
+          }
+        });
+
+        state.grades[term][studentId] = migratedGrades;
+      });
+
+      // Atualiza a turma do aluno (recuperações e OR já são indexadas diretamente por studentId)
+      st.classId = targetClassId;
+      state.ui.selectedClassTabTurmas = targetClassId;
+
+      saveState();
+      closeModal();
+      render();
+      const targetCls = state.classes.find(c => c.id === targetClassId);
+      showToast(`Aluno "${st.name}" remanejado para ${targetCls ? targetCls.name : 'nova turma'} com todos os seus dados!`);
+    }
+
+    function deleteStudent(studentId) {
+      const st = state.students.find(s => s.id === studentId);
+      if (!st) return;
+      if (!confirm(`Excluir o aluno "${st.name}" e todas as suas notas?`)) return;
+
+      state.students = state.students.filter(s => s.id !== studentId);
+      ['t1', 't2', 't3'].forEach(term => {
+        delete state.grades[term][studentId];
+        delete state.recovery[term][studentId];
+      });
+      delete state.orGrades[studentId];
+
+      saveState();
+      render();
+      showToast(`Aluno "${st.name}" excluído.`, 'info');
+    }
+
+    // =========================================================================
+    // AÇÕES: AVALIAÇÕES, NOTAS E RECUPERAÇÃO DOS TRIMESTRES
+    // =========================================================================
+    function selectTermClass(term, classId) {
+      const uiKeyClass = term === 't1' ? 'selectedClassT1' : term === 't2' ? 'selectedClassT2' : 'selectedClassT3';
+      state.ui[uiKeyClass] = classId;
+      saveState();
+      render();
+    }
+
+    function selectTermStudent(term, studentId) {
+      const uiKeyStudent = term === 't1' ? 'selectedStudentT1' : term === 't2' ? 'selectedStudentT2' : 'selectedStudentT3';
+      state.ui[uiKeyStudent] = studentId;
+      saveState();
+      render();
+    }
+
+    function navigateTermStudent(term, delta) {
+      const uiKeyClass = term === 't1' ? 'selectedClassT1' : term === 't2' ? 'selectedClassT2' : 'selectedClassT3';
+      const uiKeyStudent = term === 't1' ? 'selectedStudentT1' : term === 't2' ? 'selectedStudentT2' : 'selectedStudentT3';
+      const students = getStudentsByClass(state.ui[uiKeyClass]);
+      if (students.length === 0) return;
+      const idx = students.findIndex(s => s.id === state.ui[uiKeyStudent]);
+      const nextIdx = (idx + delta + students.length) % students.length;
+      state.ui[uiKeyStudent] = students[nextIdx].id;
+      saveState();
+      render();
+    }
+
+    function toggleAllAssessClasses(term) {
+      const checkboxes = document.querySelectorAll(`input[name="assess-classes-${term}"]`);
+      const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+      checkboxes.forEach(cb => (cb.checked = !allChecked));
+      updateInstantPointsPreview(term);
+    }
+
+    function renderInstantPointsSummary(term) {
+      const cfg = TERM_CONFIG[term];
+      const classes = getSortedClasses();
+      const checkboxes = document.querySelectorAll(`input[name="assess-classes-${term}"]:checked`);
+      const inputPtsEl = document.getElementById(`assess-points-${term}`);
+      const proposedPts = inputPtsEl ? (parseNum(inputPtsEl.value) || 0) : 0;
+
+      // Fallback na primeira renderização antes do DOM existir
+      let selectedIds = [];
+      if (checkboxes.length > 0) {
+        selectedIds = Array.from(checkboxes).map(cb => cb.value);
+      } else {
+        const uiKeyClass = term === 't1' ? 'selectedClassT1' : term === 't2' ? 'selectedClassT2' : 'selectedClassT3';
+        if (state.ui[uiKeyClass]) selectedIds = [state.ui[uiKeyClass]];
+      }
+
+      if (selectedIds.length === 0) {
+        return `<span class="text-slate-600 font-medium">Selecione ao menos uma turma acima para visualizar os pontos lançados.</span>`;
+      }
+
+      let anyExceeds = false;
+      const itemsHtml = selectedIds.map(cid => {
+        const cls = classes.find(c => c.id === cid);
+        if (!cls) return '';
+        const current = getClassTotalPoints(term, cid);
+        const after = Math.round((current + proposedPts) * 100) / 100;
+        const exceeds = current >= cfg.max || after > cfg.max;
+        if (exceeds) anyExceeds = true;
+
+        return `
+          <div class="flex items-center justify-between py-1 border-b border-blue-100 last:border-b-0">
+            <span class="font-bold text-slate-800">${escapeHtml(cls.name)}</span>
+            <div>
+              <span class="text-slate-600">Já lançados: <strong>${formatNum(current)}/${cfg.max} pts</strong></span>
+              ${proposedPts > 0 ? `
+                <span class="ml-2 font-bold ${exceeds ? 'text-red-600' : 'text-emerald-700'}">
+                  → Ficará com ${formatNum(after)} pts ${exceeds ? '(Excede limite!)' : ''}
+                </span>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="font-bold text-blue-900 mb-1 flex items-center justify-between">
+          <span><i class="fa-solid fa-gauge-high mr-1"></i> Pontuação Instantânea por Turma Selecionada:</span>
+          <span>Limite: ${cfg.max} pts</span>
+        </div>
+        ${itemsHtml}
+        ${anyExceeds ? `<div class="mt-1.5 text-red-600 font-bold"><i class="fa-solid fa-ban mr-1"></i> Limite de ${cfg.max} pontos atingido ou ultrapassado em uma das turmas selecionadas.</div>` : ''}
+      `;
+    }
+
+    function updateInstantPointsPreview(term) {
+      const box = document.getElementById(`instant-points-box-${term}`);
+      const btn = document.getElementById(`btn-add-assess-${term}`);
+      if (!box) return;
+
+      box.innerHTML = renderInstantPointsSummary(term);
+
+      const cfg = TERM_CONFIG[term];
+      const checkboxes = document.querySelectorAll(`input[name="assess-classes-${term}"]:checked`);
+      const proposedPts = parseNum(document.getElementById(`assess-points-${term}`)?.value) || 0;
+
+      let blocked = checkboxes.length === 0;
+      checkboxes.forEach(cb => {
+        const current = getClassTotalPoints(term, cb.value);
+        if (current >= cfg.max || Math.round((current + proposedPts) * 100) / 100 > cfg.max) {
+          blocked = true;
+        }
+      });
+
+      if (btn) btn.disabled = blocked;
+    }
+
+    function addAssessment(e, term) {
+      e.preventDefault();
+      const cfg = TERM_CONFIG[term];
+      const nameInput = document.getElementById(`assess-name-${term}`);
+      const ptsInput = document.getElementById(`assess-points-${term}`);
+      const checkboxes = document.querySelectorAll(`input[name="assess-classes-${term}"]:checked`);
+
+      const name = nameInput.value.trim();
+      const maxPoints = parseNum(ptsInput.value);
+      const selectedClassIds = Array.from(checkboxes).map(cb => cb.value);
+
+      if (!name || maxPoints === null || maxPoints <= 0) {
+        showToast('Informe um nome e um valor válido para a avaliação.', 'error');
+        return;
+      }
+
+      if (selectedClassIds.length === 0) {
+        showToast('Selecione pelo menos uma turma.', 'warning');
+        return;
+      }
+
+      // Validação rigorosa do limite de pontos (30 ou 40) por turma
+      for (const cid of selectedClassIds) {
+        const current = getClassTotalPoints(term, cid);
+        if (current >= cfg.max || Math.round((current + maxPoints) * 100) / 100 > cfg.max) {
+          const cls = state.classes.find(c => c.id === cid);
+          showToast(`A turma "${cls?.name}" já possui ${formatNum(current)} pts e não pode ultrapassar ${cfg.max} pontos!`, 'error');
+          return;
+        }
+      }
+
+      selectedClassIds.forEach(cid => {
+        state.assessments[term].push({
+          id: generateId(),
+          classId: cid,
+          name,
+          maxPoints
+        });
+      });
+
+      saveState();
+      render();
+      showToast(`Avaliação "${name}" (${formatNum(maxPoints)} pts) lançada para ${selectedClassIds.length} turma(s)!`);
+    }
+
+    function deleteAssessment(term, assessmentId) {
+      if (!confirm('Deseja excluir esta avaliação e as notas lançadas nela?')) return;
+      state.assessments[term] = state.assessments[term].filter(a => a.id !== assessmentId);
+      Object.keys(state.grades[term]).forEach(sid => {
+        delete state.grades[term][sid][assessmentId];
+      });
+      saveState();
+      render();
+      showToast('Avaliação removida.', 'info');
+    }
+
+    function saveStudentGrade(term, studentId, assessmentId, rawVal, maxPoints, inputEl) {
+      if (!state.grades[term][studentId]) {
+        state.grades[term][studentId] = {};
+      }
+
+      if (rawVal === '' || rawVal === null) {
+        delete state.grades[term][studentId][assessmentId];
+        saveState();
+        render();
+        return;
+      }
+
+      const val = parseNum(rawVal);
+      if (val === null || val < 0 || val > maxPoints) {
+        showToast(`A nota deve estar entre 0 e ${formatNum(maxPoints)} pontos.`, 'error');
+        inputEl.value = state.grades[term][studentId][assessmentId] ?? '';
+        return;
+      }
+
+      state.grades[term][studentId][assessmentId] = Math.round(val * 100) / 100;
+      saveState();
+      render();
+    }
+
+    function saveStudentRecovery(term, studentId, rawVal, maxPoints, inputEl) {
+      if (!state.recovery[term]) {
+        state.recovery[term] = {};
+      }
+
+      if (rawVal === '' || rawVal === null) {
+        delete state.recovery[term][studentId];
+        saveState();
+        render();
+        return;
+      }
+
+      const val = parseNum(rawVal);
+      if (val === null || val < 0 || val > maxPoints) {
+        showToast(`A nota de recuperação deve estar entre 0 e ${maxPoints} pontos.`, 'error');
+        inputEl.value = state.recovery[term][studentId] ?? '';
+        return;
+      }
+
+      state.recovery[term][studentId] = Math.round(val * 100) / 100;
+      saveState();
+      render();
+      showToast('Nota de recuperação salva!');
+    }
+
+    // =========================================================================
+    // AÇÕES: SITUAÇÃO FINAL E OR
+    // =========================================================================
+    function selectFinalClass(classId) {
+      state.ui.selectedClassFinal = classId;
+      saveState();
+      render();
+    }
+
+    function saveStudentOR(studentId, rawVal, inputEl) {
+      if (rawVal === '' || rawVal === null) {
+        delete state.orGrades[studentId];
+        saveState();
+        render();
+        return;
+      }
+
+      const val = parseNum(rawVal);
+      if (val === null || val < 0 || val > 100) {
+        showToast('A nota de OR deve estar entre 0 e 100 pontos.', 'error');
+        inputEl.value = state.orGrades[studentId] ?? '';
+        return;
+      }
+
+      state.orGrades[studentId] = Math.round(val * 100) / 100;
+      saveState();
+      render();
+      showToast('Nota de OR atualizada!');
+    }
+
+    // =========================================================================
+    // GERAÇÃO DE RELATÓRIOS EM PDF (jsPDF + AutoTable)
+    // =========================================================================
+    function generateTermPDF(term, classId) {
+      const cfg = TERM_CONFIG[term];
+      const cls = state.classes.find(c => c.id === classId);
+      if (!cls) return;
+
+      const students = getStudentsByClass(classId);
+      const assessments = getClassAssessments(term, classId);
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: assessments.length > 4 ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+
+      // Cabeçalho Institucional
+      doc.setFillColor(30, 58, 138);
+      doc.rect(0, 0, doc.internal.pageSize.getWidth(), 28, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.text('ESCOLA MUNICIPAL FRANCISCA ALVES', 14, 12);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.text(`Sistema de Notas — Relatório do ${cfg.label} | Turma: ${cls.name}`, 14, 20);
+
+      doc.setFontSize(9);
+      doc.text(`Emissão: ${new Date().toLocaleDateString('pt-BR')} | Máx: ${cfg.max} pts | Média: ${cfg.passing} pts`, 14, 25);
+
+      const headRow = [
+        'Aluno',
+        ...assessments.map(a => `${a.name}\n(${formatNum(a.maxPoints)} pts)`),
+        'Nota Total',
+        'Recuperação',
+        'Nota Final da Etapa'
+      ];
+
+      const bodyRows = students.map(st => {
+        const total = getStudentTermSum(term, st.id, classId);
+        const rec = getStudentTermRecovery(term, st.id);
+        const finalGrade = getStudentTermFinal(term, st.id, classId);
+
+        return [
+          st.name,
+          ...assessments.map(a => {
+            const g = state.grades[term][st.id] ? state.grades[term][st.id][a.id] : undefined;
+            return formatNum(g);
+          }),
+          { content: formatNum(total), rawVal: total, isColored: true },
+          rec !== null ? formatNum(rec) : '-',
+          { content: formatNum(finalGrade), rawVal: finalGrade, isColored: true, isBold: true }
+        ];
+      });
+
+      const totalColIdx = assessments.length + 1;
+      const finalColIdx = assessments.length + 3;
+
+      doc.autoTable({
+        startY: 34,
+        head: [headRow],
+        body: bodyRows,
+        theme: 'grid',
+        styles: {
+          fontSize: 9,
+          cellPadding: 2.8,
+          valign: 'middle',
+          halign: 'center',
+          textColor: [30, 41, 59]
+        },
+        headStyles: {
+          fillColor: [30, 64, 175],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          halign: 'center'
+        },
+        columnStyles: {
+          0: { halign: 'left', fontStyle: 'bold' }
+        },
+        didParseCell: function (data) {
+          if (data.section === 'body' && (data.column.index === totalColIdx || data.column.index === finalColIdx)) {
+            const val = data.cell.raw && typeof data.cell.raw === 'object' ? data.cell.raw.rawVal : parseNum(data.cell.text[0]);
+            if (val !== null) {
+              data.cell.styles.fontStyle = 'bold';
+              if (val < cfg.passing) {
+                data.cell.styles.textColor = [220, 38, 38]; // Vermelho
+              } else {
+                data.cell.styles.textColor = [29, 78, 216]; // Azul
+              }
+            }
+          }
+        }
+      });
+
+      const fileName = `Relatorio_${cfg.label.replace(/[^a-zA-Z0-9]/g, '_')}_${cls.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      doc.save(fileName);
+      showToast('Relatório PDF da etapa gerado com sucesso!');
+    }
+
+    function generateFinalPDF(classId) {
+      const cls = state.classes.find(c => c.id === classId);
+      if (!cls) return;
+
+      const students = getStudentsByClass(classId);
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+      // Cabeçalho Institucional
+      doc.setFillColor(30, 58, 138);
+      doc.rect(0, 0, doc.internal.pageSize.getWidth(), 28, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.text('ESCOLA MUNICIPAL FRANCISCA ALVES', 14, 12);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.text(`Sistema de Notas — Relatório de Situação Final | Turma: ${cls.name}`, 14, 20);
+
+      doc.setFontSize(9);
+      doc.text(`Emissão: ${new Date().toLocaleDateString('pt-BR')} | Pontuação Máxima: 100 pts | Média Anual: 60 pts`, 14, 25);
+
+      const headRow = [
+        'Aluno',
+        '1° Trim.\n(30 pts)',
+        '2° Trim.\n(30 pts)',
+        '3° Trim.\n(40 pts)',
+        'Soma Anual\n(100 pts)',
+        'Nota de OR',
+        'Situação Final'
+      ];
+
+      const bodyRows = students.map(st => {
+        const f1 = getStudentTermFinal('t1', st.id, classId);
+        const f2 = getStudentTermFinal('t2', st.id, classId);
+        const f3 = getStudentTermFinal('t3', st.id, classId);
+        const annual = getStudentAnnualSum(st.id, classId);
+        const orGrade = getStudentOR(st.id);
+        const finalSit = getStudentFinalSituation(st.id, classId);
+
+        return [
+          st.name,
+          formatNum(f1),
+          formatNum(f2),
+          formatNum(f3),
+          { content: formatNum(annual), rawVal: annual },
+          orGrade !== null ? formatNum(orGrade) : '-',
+          { content: formatNum(finalSit), rawVal: finalSit }
+        ];
+      });
+
+      doc.autoTable({
+        startY: 34,
+        head: [headRow],
+        body: bodyRows,
+        theme: 'grid',
+        styles: {
+          fontSize: 9.5,
+          cellPadding: 3,
+          valign: 'middle',
+          halign: 'center',
+          textColor: [30, 41, 59]
+        },
+        headStyles: {
+          fillColor: [30, 58, 138],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          halign: 'center'
+        },
+        columnStyles: {
+          0: { halign: 'left', fontStyle: 'bold' },
+          6: { fillColor: [241, 245, 249], fontStyle: 'bold', fontSize: 10.5 }
+        },
+        didParseCell: function (data) {
+          if (data.section === 'body' && (data.column.index === 4 || data.column.index === 6)) {
+            const val = data.cell.raw && typeof data.cell.raw === 'object' ? data.cell.raw.rawVal : parseNum(data.cell.text[0]);
+            if (val !== null) {
+              data.cell.styles.fontStyle = 'bold';
+              if (val < 60) {
+                data.cell.styles.textColor = [220, 38, 38]; // Vermelho
+              } else {
+                data.cell.styles.textColor = [29, 78, 216]; // Azul
+              }
+            }
+          }
+        }
+      });
+
+      const fileName = `Situacao_Final_${cls.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      doc.save(fileName);
+      showToast('Relatório Final em PDF gerado com sucesso!');
+    }
+
+    // =========================================================================
+    // MODAL, BACKUP E UTILITÁRIOS
+    // =========================================================================
+    function openModal(title, htmlContent) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = htmlContent;
+      const backdrop = document.getElementById('modal-backdrop');
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+
+    function closeModal() {
+      const backdrop = document.getElementById('modal-backdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function exportBackup() {
+      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(state, null, 2));
+      const a = document.createElement('a');
+      a.setAttribute('href', dataStr);
+      a.setAttribute('download', `Backup_EM_Francisca_Alves_${new Date().toISOString().slice(0, 10)}.json`);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('Backup exportado!');
+    }
+
+    function importBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (imported && Array.isArray(imported.classes) && Array.isArray(imported.students)) {
+            state = { ...state, ...imported };
+            saveState();
+            switchTab(state.activeTab || 'turmas');
+            showToast('Dados restaurados com sucesso!');
+          } else {
+            showToast('Arquivo de backup inválido.', 'error');
+          }
+        } catch (err) {
+          showToast('Erro ao ler o arquivo selecionado.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function resetAllData() {
+      if (!confirm('ATENÇÃO: Isso apagará todas as turmas, alunos e notas cadastrados. Deseja continuar?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state = {
+        activeTab: 'turmas',
+        classes: [],
+        students: [],
+        assessments: { t1: [], t2: [], t3: [] },
+        grades: { t1: {}, t2: {}, t3: {} },
+        recovery: { t1: {}, t2: {}, t3: {} },
+        orGrades: {},
+        ui: {
+          selectedClassTabTurmas: '',
+          selectedClassT1: '',
+          selectedStudentT1: '',
+          selectedClassT2: '',
+          selectedStudentT2: '',
+          selectedClassT3: '',
+          selectedStudentT3: '',
+          selectedClassFinal: ''
+        }
+      };
+      switchTab('turmas');
+      showToast('Todos os dados foram limpos.', 'info');
+    }
+
+    // Inicialização
+    loadState();
+    switchTab(state.activeTab || 'turmas');
+  </script>
+</body>
+</html>
+
